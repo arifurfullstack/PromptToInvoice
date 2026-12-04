@@ -17,10 +17,10 @@ Date: 2026-12-04
 
 ## 2. Dependency Vulnerability Scan (`pnpm audit --prod`)
 - **Initial scan (`next@15.3.1`)**: 48 vulnerabilities (4 critical, 19 high, 22 moderate, 3 low).
-- **Patched scan (`next@15.5.29`)**: **0 critical**, 6 high, 2 moderate (remaining advisories: transitive `sharp <0.35.5` inside Next.js and `zod <4.6.6` major-version bump tracked for next dependency cycle).
+- **After `next@15.5.29` upgrade + `sharp >= 0.35.5` override (`pnpm-workspace.yaml`)**: **5 vulnerabilities (0 critical, 3 high, 2 moderate)** — `sharp` advisory resolved; remaining 3 high are build-time transitive `postcss` inside `next` (no user-supplied CSS at runtime) and `zod < 4.6.6` (major-version migration tracked for next dependency cycle).
 
 ## 3. Outstanding Production Security Blockers
 1. **Database credential rotation & firewall**: Rotate live PostgreSQL password shared during initial setup and restrict external port `5439`.
-2. **Dependency patch review**: Review `pnpm audit` results (specifically Next.js 15.3.1 → latest 15.x patch) before public launch.
+2. **Remaining non-critical dependency upgrades**: Schedule `zod` v4 migration and upstream Next.js `postcss` update in the next maintenance cycle.
 3. **Docker container hardening**: Build and scan `Dockerfile.web` & `Dockerfile.worker` on a Docker-enabled host.
 4. **Legal review**: Draft privacy, terms, and cookie policies require qualified counsel signoff before commercial launch.

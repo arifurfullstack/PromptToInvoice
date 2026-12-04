@@ -41,3 +41,15 @@ SELECT gen_random_uuid(), u.id, r.id, true, true, now(), now()
 FROM users u, staff_roles r
 WHERE u.normalized_email = '<approved-staff-email>' AND r.key = 'SUPER_ADMIN';
 ```
+
+## 7. External Provider Integration Readiness Guide
+
+| Provider | Required Env Vars | Webhook / Callback URL | Notes |
+|---|---|---|---|
+| **OpenAI / Gemini (AI Drafts)** | `OPENAI_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY` | Server-side outbound only | Never expose via `NEXT_PUBLIC_*`; AI returns validated drafts only |
+| **Stripe Billing (SaaS Plans)** | `STRIPE_SECRET_KEY`, `STRIPE_BILLING_WEBHOOK_SECRET` | `POST https://<domain>/api/v1/webhooks/stripe-billing` | Subscribe to `checkout.session.completed`, `customer.subscription.{created,updated,deleted}`, `invoice.payment_failed`. Map Stripe Price IDs to `plan_prices.provider_price_id`. |
+| **Resend (Transactional Email)** | `RESEND_API_KEY`, `EMAIL_FROM` | Configure verified sending domain (SPF/DKIM/DMARC) | Used for auth verification/reset, invoice delivery, and opt-in reminders |
+| **Google OAuth** | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://<domain>/api/v1/auth/google/callback` | Uses state cookie CSRF check; never auto-merges password-only accounts |
+| **S3 Private Storage** | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Private bucket only (Block Public Access ON) | Serve PDFs & logos via authorized short-lived signed URLs |
+| **Redis + BullMQ Worker** | `REDIS_URL` | Internal Docker network (`redis://redis:6379`) | Runs `apps/worker` alongside PostgreSQL outbox poller |
+

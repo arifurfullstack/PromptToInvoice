@@ -26,7 +26,9 @@ import {
   FileSpreadsheet,
   Bell,
   LifeBuoy,
-  KeyRound
+  KeyRound,
+  Repeat,
+  FileMinus2
 } from "lucide-react";
 
 interface WorkspaceSummary {
@@ -66,7 +68,9 @@ export function WorkspaceShell({
   const navItems = [
     { href: `/w/${workspace.id}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
     { href: `/w/${workspace.id}/invoices`, label: "Invoices", icon: FileText },
+    { href: `/w/${workspace.id}/credit-notes`, label: "Credit Notes", icon: FileMinus2 },
     { href: `/w/${workspace.id}/quotes`, label: "Quotes", icon: FileSpreadsheet },
+    { href: `/w/${workspace.id}/recurring`, label: "Recurring", icon: Repeat },
     { href: `/w/${workspace.id}/ai`, label: "AI Drafts", icon: Sparkles },
     { href: `/w/${workspace.id}/clients`, label: "Clients", icon: Contact },
     { href: `/w/${workspace.id}/catalog`, label: "Catalog", icon: Package },

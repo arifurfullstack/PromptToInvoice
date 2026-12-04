@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "playwright test",
     "db:generate": "pnpm --filter @prompttoinvoice/db db:generate",
     "db:migrate:deploy": "pnpm --filter @prompttoinvoice/db db:migrate:deploy",
     "db:migrate:status": "pnpm --filter @prompttoinvoice/db db:migrate:status",
@@ -23,6 +24,7 @@
     "build:storybook": "pnpm --filter @prompttoinvoice/ui build-storybook"
   },
   "devDependencies": {
+    "@playwright/test": "^1.52.0",
     "@types/node": "^22.15.3",
     "dotenv": "^16.5.0",
     "tsx": "^4.19.4",
