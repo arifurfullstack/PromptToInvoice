@@ -22,7 +22,11 @@ import {
   Sparkles,
   Receipt,
   BarChart3,
-  CreditCard
+  CreditCard,
+  FileSpreadsheet,
+  Bell,
+  LifeBuoy,
+  KeyRound
 } from "lucide-react";
 
 interface WorkspaceSummary {
@@ -62,15 +66,19 @@ export function WorkspaceShell({
   const navItems = [
     { href: `/w/${workspace.id}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
     { href: `/w/${workspace.id}/invoices`, label: "Invoices", icon: FileText },
+    { href: `/w/${workspace.id}/quotes`, label: "Quotes", icon: FileSpreadsheet },
     { href: `/w/${workspace.id}/ai`, label: "AI Drafts", icon: Sparkles },
     { href: `/w/${workspace.id}/clients`, label: "Clients", icon: Contact },
     { href: `/w/${workspace.id}/catalog`, label: "Catalog", icon: Package },
     { href: `/w/${workspace.id}/payments`, label: "Payments", icon: Receipt },
     { href: `/w/${workspace.id}/reports`, label: "Reports", icon: BarChart3 },
+    { href: `/w/${workspace.id}/reminders`, label: "Reminders", icon: Bell },
     { href: `/w/${workspace.id}/businesses`, label: "Businesses", icon: Building2 },
     { href: `/w/${workspace.id}/settings/taxes`, label: "Tax Codes", icon: Percent },
     { href: `/w/${workspace.id}/team`, label: "Team & Roles", icon: Users },
+    { href: `/w/${workspace.id}/support`, label: "Support", icon: LifeBuoy },
     { href: `/w/${workspace.id}/settings/billing`, label: "Billing & Plan", icon: CreditCard },
+    { href: `/w/${workspace.id}/settings/api`, label: "API Keys", icon: KeyRound },
     { href: `/w/${workspace.id}/settings/workspace`, label: "Workspace Settings", icon: Settings },
     { href: `/w/${workspace.id}/settings/profile`, label: "Account Profile", icon: UserCircle },
     { href: `/w/${workspace.id}/settings/security`, label: "Security & 2FA", icon: Shield }

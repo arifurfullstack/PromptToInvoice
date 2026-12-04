@@ -1,8 +1,9 @@
 import Link from "next/link";
+import Decimal from "decimal.js";
 import { prisma } from "@prompttoinvoice/db";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@prompttoinvoice/ui";
 import { getWorkspaceEntitlements, requireWorkspaceAccess } from "@/lib/server/tenant";
-import { Building2, ShieldCheck, Users, Activity } from "lucide-react";
+import { Plus, Sparkles, Activity } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -14,20 +15,42 @@ export default async function WorkspaceDashboardPage({
   const { workspaceId } = await params;
   const ctx = await requireWorkspaceAccess(workspaceId);
 
-  const [entitlements, profiles, recentAudits] = await Promise.all([
+  const [entitlements, issuedInvoices, recentInvoices, recentAudits] = await Promise.all([
     getWorkspaceEntitlements(workspaceId),
-    prisma.businessProfile.findMany({
-      where: { workspaceId, status: "ACTIVE" },
-      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }]
+    prisma.invoice.findMany({
+      where: { workspaceId, documentState: "ISSUED", isSample: false },
+      select: { currency: true, totalAmount: true, amountPaid: true, amountDue: true, dueDate: true }
+    }),
+    prisma.invoice.findMany({
+      where: { workspaceId, archivedAt: null },
+      include: { client: { select: { displayName: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 6
     }),
     prisma.auditLog.findMany({
       where: { workspaceId },
       orderBy: { createdAt: "desc" },
-      take: 8
+      take: 6
     })
   ]);
 
-  const primaryProfile = profiles[0];
+  const currency = ctx.workspace.defaultCurrency === "EUR" ? "EUR" : "USD";
+  const nowMs = Date.now();
+  let issuedSum = new Decimal(0);
+  let collectedSum = new Decimal(0);
+  let openSum = new Decimal(0);
+  let overdueSum = new Decimal(0);
+
+  for (const inv of issuedInvoices) {
+    if (inv.currency !== currency) continue;
+    issuedSum = issuedSum.plus(inv.totalAmount.toString());
+    collectedSum = collectedSum.plus(inv.amountPaid.toString());
+    const due = new Decimal(inv.amountDue.toString());
+    openSum = openSum.plus(due);
+    if (due.gt(0) && inv.dueDate && inv.dueDate.getTime() < nowMs) {
+      overdueSum = overdueSum.plus(due);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -37,156 +60,134 @@ export default async function WorkspaceDashboardPage({
             {ctx.workspace.name}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Multi-tenant workspace overview backed by live PostgreSQL records.
+            Live PostgreSQL receivables ({currency} basis) · {entitlements.planName} Plan ({entitlements.subscriptionStatus})
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="accent">{entitlements.planName} Plan</Badge>
-          <Badge variant="success">{entitlements.subscriptionStatus}</Badge>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/w/${workspaceId}/ai`}>
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              AI Draft
+            </Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link href={`/w/${workspaceId}/invoices/new`}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New Invoice
+            </Link>
+          </Button>
         </div>
       </div>
 
-      {/* Real entitlement & workspace summary cards */}
+      {/* Real Currency-Separated Financial KPIs (FR-070) */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Business Profiles
-            </CardDescription>
-            <CardTitle className="text-2xl">
-              {entitlements.profiles.used} / {entitlements.profiles.isUnlimited ? "∞" : entitlements.profiles.limit}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-500">
-            {primaryProfile ? primaryProfile.legalName : "No profile configured yet"}
-          </CardContent>
-        </Card>
+        <Link href={`/w/${workspaceId}/invoices?state=ISSUED`}>
+          <Card className="transition-colors hover:border-indigo-300">
+            <CardHeader className="pb-2">
+              <CardDescription>Issued ({currency})</CardDescription>
+              <CardTitle className="font-mono text-2xl">{currency} {issuedSum.toFixed(2)}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-slate-500">Issued non-void gross total</CardContent>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              Team Seats
-            </CardDescription>
-            <CardTitle className="text-2xl">
-              {entitlements.seats.used} / {entitlements.seats.isUnlimited ? "∞" : entitlements.seats.limit}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-500">
-            Includes active members & pending invites
-          </CardContent>
-        </Card>
+        <Link href={`/w/${workspaceId}/payments`}>
+          <Card className="transition-colors hover:border-indigo-300">
+            <CardHeader className="pb-2">
+              <CardDescription>Collected Net Cash</CardDescription>
+              <CardTitle className="font-mono text-2xl text-emerald-700">{currency} {collectedSum.toFixed(2)}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-slate-500">Finalized net allocations</CardContent>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Monthly Issued Invoice Quota</CardDescription>
-            <CardTitle className="text-2xl">
-              {entitlements.invoicesPerMonth.isUnlimited
-                ? "Unlimited"
-                : `${entitlements.invoicesPerMonth.limit ?? 0} / mo`}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-500">
-            Default currency: {ctx.workspace.defaultCurrency}
-          </CardContent>
-        </Card>
+        <Link href={`/w/${workspaceId}/reports`}>
+          <Card className="transition-colors hover:border-indigo-300">
+            <CardHeader className="pb-2">
+              <CardDescription>Outstanding Open</CardDescription>
+              <CardTitle className="font-mono text-2xl">{currency} {openSum.toFixed(2)}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-slate-500">As-of open balance</CardContent>
+          </Card>
+        </Link>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              Account Security
-            </CardDescription>
-            <CardTitle className="text-2xl">
-              {ctx.user.mfaEnabled ? "2FA Active" : "2FA Off"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Link
-              href={`/w/${workspaceId}/settings/security`}
-              className="text-xs font-medium text-indigo-700 hover:underline"
-            >
-              Manage 2FA & sessions →
-            </Link>
-          </CardContent>
-        </Card>
+        <Link href={`/w/${workspaceId}/reports`}>
+          <Card className="transition-colors hover:border-indigo-300">
+            <CardHeader className="pb-2">
+              <CardDescription>Overdue ({currency})</CardDescription>
+              <CardTitle className="font-mono text-2xl text-rose-700">{currency} {overdueSum.toFixed(2)}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-slate-500">Open balance past due date</CardContent>
+          </Card>
+        </Link>
       </div>
 
-      {/* Onboarding / Profile status & Real Audit Trail */}
+      {/* Entitlement summary & Recent Invoices */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
-          <CardHeader>
-            <CardTitle className="text-base">Primary Business Profile</CardTitle>
-            <CardDescription>Issuer legal details used on future invoices.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {primaryProfile ? (
-              <dl className="space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Legal Name</dt>
-                  <dd className="font-medium text-slate-900">{primaryProfile.legalName}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Country</dt>
-                  <dd className="font-medium text-slate-900">{primaryProfile.countryCode}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Billing Email</dt>
-                  <dd className="font-medium text-slate-900">{primaryProfile.contactEmail}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Tax Mode</dt>
-                  <dd className="font-medium text-slate-900">{primaryProfile.defaultTaxMode}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Default Terms</dt>
-                  <dd className="font-medium text-slate-900">Net {primaryProfile.defaultPaymentTerms}</dd>
-                </div>
-              </dl>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-600">
-                  Complete onboarding to create your primary legal business profile and invoice sequence.
-                </p>
-                <Button asChild size="sm">
-                  <Link href="/onboarding">Complete onboarding</Link>
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
         <Card className="lg:col-span-7">
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Activity className="h-4 w-4 text-indigo-700" aria-hidden="true" />
-                  Recent Workspace Audit Activity
-                </CardTitle>
-                <CardDescription>Append-only redacted security & workspace events.</CardDescription>
+                <CardTitle className="text-base">Recent Invoices</CardTitle>
+                <CardDescription>Latest drafts and issued documents.</CardDescription>
               </div>
+              <Link href={`/w/${workspaceId}/invoices`} className="text-xs font-medium text-indigo-700 hover:underline">
+                View all →
+              </Link>
             </div>
           </CardHeader>
           <CardContent>
-            {recentAudits.length === 0 ? (
-              <p className="text-xs text-slate-500">No workspace audit events recorded yet.</p>
+            {recentInvoices.length === 0 ? (
+              <p className="text-xs text-slate-500">No invoices created yet. Click New Invoice to start.</p>
             ) : (
-              <ul className="divide-y divide-slate-100 text-xs">
-                {recentAudits.map((log) => (
-                  <li key={log.id} className="flex items-center justify-between py-2.5">
+              <div className="divide-y divide-slate-100 text-xs">
+                {recentInvoices.map((inv) => (
+                  <Link
+                    key={inv.id}
+                    href={`/w/${workspaceId}/invoices/${inv.id}`}
+                    className="flex items-center justify-between py-2.5 hover:text-indigo-700"
+                  >
                     <div>
-                      <span className="font-mono font-medium text-slate-900">{log.action}</span>
-                      <span className="ml-2 text-slate-500">({log.objectType})</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {inv.number || inv.draftReference || "DRAFT"}
+                      </span>
+                      <span className="ml-2 text-slate-500">{inv.client?.displayName ?? "Unassigned"}</span>
                     </div>
-                    <time className="text-slate-400">
-                      {log.createdAt.toISOString().replace("T", " ").slice(0, 19)} UTC
-                    </time>
-                  </li>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-medium">
+                        {inv.currency} {Number(inv.totalAmount).toFixed(2)}
+                      </span>
+                      <Badge variant={inv.documentState === "ISSUED" ? "accent" : "neutral"}>
+                        {inv.documentState}
+                      </Badge>
+                    </div>
+                  </Link>
                 ))}
-              </ul>
+              </div>
             )}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-5">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Activity className="h-4 w-4 text-indigo-700" aria-hidden="true" />
+              Workspace Entitlements & Audit
+            </CardTitle>
+            <CardDescription>
+              Profiles: {entitlements.profiles.used}/{entitlements.profiles.isUnlimited ? "∞" : entitlements.profiles.limit} ·
+              Seats: {entitlements.seats.used}/{entitlements.seats.isUnlimited ? "∞" : entitlements.seats.limit}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-slate-100 text-xs">
+              {recentAudits.map((log) => (
+                <li key={log.id} className="flex items-center justify-between py-2">
+                  <span className="font-mono text-slate-800">{log.action}</span>
+                  <time className="text-slate-400">{log.createdAt.toISOString().slice(0, 16).replace("T", " ")}</time>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       </div>

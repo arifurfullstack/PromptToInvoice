@@ -169,10 +169,17 @@ export default function InvoiceDetailPage() {
 
         <div className="flex flex-wrap gap-2">
           {invoice.documentState === "DRAFT" ? (
-            <Button size="sm" onClick={() => void handleIssue()}>
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Issue Invoice
-            </Button>
+            <>
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/w/${params.workspaceId}/invoices/${params.invoiceId}/edit`}>
+                  Edit Draft
+                </Link>
+              </Button>
+              <Button size="sm" onClick={() => void handleIssue()}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                Issue Invoice
+              </Button>
+            </>
           ) : null}
           {invoice.documentState === "ISSUED" ? (
             <>

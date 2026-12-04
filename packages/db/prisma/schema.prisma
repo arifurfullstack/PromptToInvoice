@@ -345,6 +345,12 @@ model Workspace {
   outboxEvents         OutboxEvent[]
   idempotencyKeys      IdempotencyKey[]
   privacyRequests      PrivacyRequest[]
+  supportTickets       SupportTicket[]
+  reminderRules        ReminderRule[]
+  quotes               Quote[]
+  recurringSchedules   RecurringSchedule[]
+  apiKeys              ApiKey[]
+  outboundWebhooks     OutboundWebhook[]
 
   @@index([ownerUserId])
   @@index([status])
@@ -1353,4 +1359,223 @@ model PrivacyRequest {
 
   @@index([userId, status])
   @@map("privacy_requests")
+}
+
+// ============================================================================
+// 9. PHASE 12 & 13: SUPPORT, SALES CRM, REMINDERS, QUOTES, RECURRING, API KEYS
+// ============================================================================
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum SalesStage {
+  NEW
+  QUALIFIED
+  DEMO
+  PROPOSAL
+  WON
+  LOST
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+  CONVERTED
+}
+
+enum RecurringCadence {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+model SupportTicket {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @map("workspace_id") @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  subject     String
+  category    String         @default("general")
+  priority    TicketPriority @default(NORMAL)
+  status      TicketStatus   @default(OPEN)
+  assignedTo  String?        @map("assigned_to") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  messages  TicketMessage[]
+
+  @@index([workspaceId, status])
+  @@index([status, priority])
+  @@map("support_tickets")
+}
+
+model TicketMessage {
+  id         String   @id @default(uuid()) @db.Uuid
+  ticketId   String   @map("ticket_id") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  authorType String   @default("USER") @map("author_type")
+  isInternal Boolean  @default(false) @map("is_internal")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_messages")
+}
+
+model SalesLead {
+  id               String     @id @default(uuid()) @db.Uuid
+  companyName      String     @map("company_name")
+  contactName      String     @map("contact_name")
+  contactEmail     String     @map("contact_email")
+  consentSource    String     @default("contact_form") @map("consent_source")
+  stage            SalesStage @default(NEW)
+  expectedValue    Decimal?   @map("expected_value") @db.Decimal(18, 2)
+  expectedCurrency String     @default("USD") @map("expected_currency") @db.Char(3)
+  ownerStaffId     String?    @map("owner_staff_id") @db.Uuid
+  notes            String?
+  nextFollowUpAt   DateTime?  @map("next_follow_up_at") @db.Timestamptz(6)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([stage, createdAt])
+  @@map("sales_leads")
+}
+
+model ReminderRule {
+  id            String   @id @default(uuid()) @db.Uuid
+  workspaceId   String   @map("workspace_id") @db.Uuid
+  profileId     String?  @map("profile_id") @db.Uuid
+  name          String
+  daysOffset    Int      @map("days_offset")
+  timezone      String   @default("UTC")
+  isEnabled     Boolean  @default(false) @map("is_enabled")
+  subjectPrefix String   @default("Payment reminder:") @map("subject_prefix")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runs      ReminderRun[]
+
+  @@index([workspaceId, isEnabled])
+  @@map("reminder_rules")
+}
+
+model ReminderRun {
+  id               String   @id @default(uuid()) @db.Uuid
+  workspaceId      String   @map("workspace_id") @db.Uuid
+  ruleId           String   @map("rule_id") @db.Uuid
+  invoiceId        String   @map("invoice_id") @db.Uuid
+  occurrenceKey    String   @unique @map("occurrence_key")
+  status           String   @default("SCHEDULED")
+  reason           String?
+  scheduledFor     DateTime @map("scheduled_for") @db.Timestamptz(6)
+  executedAt       DateTime? @map("executed_at") @db.Timestamptz(6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  rule ReminderRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@map("reminder_runs")
+}
+
+model Quote {
+  id                  String      @id @default(uuid()) @db.Uuid
+  workspaceId         String      @map("workspace_id") @db.Uuid
+  profileId           String      @map("profile_id") @db.Uuid
+  clientId            String?     @map("client_id") @db.Uuid
+  quoteNumber         String      @map("quote_number")
+  title               String
+  currency            String      @default("USD") @db.Char(3)
+  taxMode             TaxMode     @default(EXCLUSIVE) @map("tax_mode")
+  status              QuoteStatus @default(DRAFT)
+  validUntil          DateTime?   @map("valid_until") @db.Date
+  linesJson           Json        @map("lines_json")
+  subtotalAmount      Decimal     @default(0) @map("subtotal_amount") @db.Decimal(18, 2)
+  taxAmount           Decimal     @default(0) @map("tax_amount") @db.Decimal(18, 2)
+  totalAmount         Decimal     @default(0) @map("total_amount") @db.Decimal(18, 2)
+  convertedInvoiceId  String?     @map("converted_invoice_id") @db.Uuid
+  notes               String?
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, quoteNumber])
+  @@index([workspaceId, status])
+  @@map("quotes")
+}
+
+model RecurringSchedule {
+  id              String           @id @default(uuid()) @db.Uuid
+  workspaceId     String           @map("workspace_id") @db.Uuid
+  profileId       String           @map("profile_id") @db.Uuid
+  clientId        String           @map("client_id") @db.Uuid
+  name            String
+  cadence         RecurringCadence @default(MONTHLY)
+  currency        String           @default("USD") @db.Char(3)
+  taxMode         TaxMode          @default(EXCLUSIVE) @map("tax_mode")
+  linesJson       Json             @map("lines_json")
+  nextRunDate     DateTime         @map("next_run_date") @db.Date
+  isActive        Boolean          @default(true) @map("is_active")
+  autoCreateDraft Boolean          @default(true) @map("auto_create_draft")
+  lastGeneratedAt DateTime?        @map("last_generated_at") @db.Timestamptz(6)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, isActive, nextRunDate])
+  @@map("recurring_schedules")
+}
+
+model ApiKey {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  name        String
+  keyPrefix   String    @map("key_prefix")
+  keyHash     String    @unique @map("key_hash")
+  scopes      String[]  @default(["invoices:read"])
+  createdById String    @map("created_by_id") @db.Uuid
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz(6)
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, revokedAt])
+  @@map("api_keys")
+}
+
+model OutboundWebhook {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  url         String
+  events      String[]  @default(["invoice.issued", "payment.recorded"])
+  secretHash  String    @map("secret_hash")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, isActive])
+  @@map("outbound_webhooks")
 }

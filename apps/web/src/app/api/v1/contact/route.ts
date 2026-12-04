@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { prisma } from "@prompttoinvoice/db";
 import { enforceRateLimit, handleApiError, parseJsonBody } from "@/lib/server/http";
 import { recordAuditLog } from "@/lib/server/tenant";
 
@@ -19,6 +20,19 @@ export async function POST(request: Request) {
   try {
     enforceRateLimit(request, "public:contact", 5, 15 * 60 * 1000);
     const input = await parseJsonBody(request, contactSchema);
+
+    if (input.topic === "professional" || input.topic === "business" || input.topic === "enterprise") {
+      await prisma.salesLead.create({
+        data: {
+          companyName: input.company || `${input.name} (Inbound)`,
+          contactName: input.name,
+          contactEmail: input.email,
+          consentSource: `contact_form:${input.topic}`,
+          stage: "NEW",
+          notes: input.message
+        }
+      });
+    }
 
     await recordAuditLog({
       actorType: "SYSTEM",
