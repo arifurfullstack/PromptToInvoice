@@ -17,7 +17,10 @@ export const serverEnvSchema = z
     BETTER_AUTH_URL: nonEmptyOptional,
     GOOGLE_CLIENT_ID: nonEmptyOptional,
     GOOGLE_CLIENT_SECRET: nonEmptyOptional,
-    AI_PROVIDER: z.enum(["openai", "google"]).optional(),
+    AI_PROVIDER: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.enum(["openai", "google"]).optional()
+    ),
     OPENAI_API_KEY: nonEmptyOptional,
     GOOGLE_GENERATIVE_AI_API_KEY: nonEmptyOptional,
     STRIPE_SECRET_KEY: nonEmptyOptional,

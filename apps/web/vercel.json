@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "cd ../.. && pnpm --filter @prompttoinvoice/config build && pnpm --filter @prompttoinvoice/db build && pnpm --filter @prompttoinvoice/domain build && pnpm --filter @prompttoinvoice/ui build && pnpm --filter @prompttoinvoice/web build"
+}
