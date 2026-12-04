@@ -15,7 +15,10 @@ import {
   Menu,
   X,
   Building2,
-  ShieldAlert
+  ShieldAlert,
+  Contact,
+  Package,
+  Percent
 } from "lucide-react";
 
 interface WorkspaceSummary {
@@ -54,6 +57,10 @@ export function WorkspaceShell({
 
   const navItems = [
     { href: `/w/${workspace.id}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
+    { href: `/w/${workspace.id}/clients`, label: "Clients", icon: Contact },
+    { href: `/w/${workspace.id}/catalog`, label: "Catalog", icon: Package },
+    { href: `/w/${workspace.id}/businesses`, label: "Businesses", icon: Building2 },
+    { href: `/w/${workspace.id}/settings/taxes`, label: "Tax Codes", icon: Percent },
     { href: `/w/${workspace.id}/team`, label: "Team & Roles", icon: Users },
     { href: `/w/${workspace.id}/settings/workspace`, label: "Workspace Settings", icon: Settings },
     { href: `/w/${workspace.id}/settings/profile`, label: "Account Profile", icon: UserCircle },
