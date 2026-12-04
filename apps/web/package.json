@@ -16,6 +16,7 @@
     "@prompttoinvoice/db": "workspace:*",
     "@prompttoinvoice/domain": "workspace:*",
     "@prompttoinvoice/ui": "workspace:*",
+    "decimal.js": "^10.5.0",
     "framer-motion": "^12.9.2",
     "lucide-react": "^0.487.0",
     "next": "15.3.1",
