@@ -81,18 +81,24 @@ export default async function HomePage() {
             </span>
             PromptToInvoice
           </Link>
-          <nav aria-label="Primary" className="flex items-center gap-3 sm:gap-6 text-sm text-slate-600">
-            <a href="#architecture" className="hidden whitespace-nowrap hover:text-slate-900 sm:inline">
+          <nav aria-label="Primary" className="flex items-center gap-3 sm:gap-5 text-sm text-slate-600">
+            <a href="#architecture" className="hidden whitespace-nowrap hover:text-slate-900 md:inline">
               How it works
             </a>
-            <a href="#pricing" className="whitespace-nowrap hover:text-slate-900">
+            <a href="#pricing" className="hidden whitespace-nowrap hover:text-slate-900 sm:inline">
               Pricing
             </a>
             <Link
-              href="/api/ready"
-              className="whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              href="/login"
+              className="whitespace-nowrap text-sm font-medium text-slate-700 hover:text-slate-900"
             >
-              System Status
+              Sign in
+            </Link>
+            <Link
+              href="/register"
+              className="whitespace-nowrap rounded-md bg-indigo-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-800"
+            >
+              Get started
             </Link>
           </nav>
         </div>

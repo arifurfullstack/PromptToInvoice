@@ -199,6 +199,8 @@ model User {
   image           String?
   status          UserStatus @default(ACTIVE)
   mfaEnabled      Boolean    @default(false) @map("mfa_enabled")
+  mfaSecretEnc    String?    @map("mfa_secret_enc")
+  mfaBackupCodes  String[]   @default([]) @map("mfa_backup_codes")
   lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)

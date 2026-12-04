@@ -203,6 +203,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@prisma/client':
+        specifier: 6.6.0
+        version: 6.6.0(prisma@6.6.0(supports-color@7.2.0)(typescript@5.9.3))(typescript@5.9.3)
       '@prompttoinvoice/config':
         specifier: workspace:*
         version: link:../../packages/config
