@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./calculator": {
+      "types": "./dist/financial/calculator.d.ts",
+      "import": "./dist/financial/calculator.js"
     }
   },
   "scripts": {
