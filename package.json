@@ -1,0 +1,32 @@
+{
+  "name": "prompttoinvoice-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @prompttoinvoice/web dev",
+    "dev:worker": "pnpm --filter @prompttoinvoice/worker dev",
+    "build": "pnpm --filter @prompttoinvoice/config build && pnpm --filter @prompttoinvoice/db build && pnpm --filter @prompttoinvoice/domain build && pnpm --filter @prompttoinvoice/ui build && pnpm --filter @prompttoinvoice/email build && pnpm --filter @prompttoinvoice/pdf build && pnpm --filter @prompttoinvoice/worker build && pnpm --filter @prompttoinvoice/web build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "db:generate": "pnpm --filter @prompttoinvoice/db db:generate",
+    "db:migrate:deploy": "pnpm --filter @prompttoinvoice/db db:migrate:deploy",
+    "db:migrate:status": "pnpm --filter @prompttoinvoice/db db:migrate:status",
+    "db:seed": "pnpm --filter @prompttoinvoice/db db:seed",
+    "storybook": "pnpm --filter @prompttoinvoice/ui storybook",
+    "build:storybook": "pnpm --filter @prompttoinvoice/ui build-storybook"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "dotenv": "^16.5.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

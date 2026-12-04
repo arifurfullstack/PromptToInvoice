@@ -1,0 +1,1354 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_DELETION
+  DELETED
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  FINANCE
+  MEMBER
+  VIEWER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+enum ClientType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum RecordStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum TaxMode {
+  EXCLUSIVE
+  INCLUSIVE
+  EXEMPT
+  REVERSE_CHARGE
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum DocumentState {
+  DRAFT
+  ISSUED
+  VOID
+}
+
+enum DeliveryState {
+  NOT_SENT
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  BOUNCED
+}
+
+enum SettlementState {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  OVERPAID
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CASH
+  CARD
+  OTHER
+}
+
+enum PaymentSource {
+  MANUAL
+  STRIPE_CONNECT
+}
+
+enum PaymentStatus {
+  FINALIZED
+  REVERSED
+  DISPUTED
+  QUARANTINED
+}
+
+enum CreditNoteState {
+  DRAFT
+  ISSUED
+}
+
+enum PlanStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+  CUSTOM
+}
+
+enum SubscriptionStatus {
+  INCOMPLETE
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  UNPAID
+  CANCELED
+  PAUSED
+}
+
+enum UsageResetPolicy {
+  CALENDAR_MONTH_UTC
+  BILLING_PERIOD
+  NONE
+}
+
+enum UsageEventStatus {
+  RESERVED
+  CONSUMED
+  RELEASED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+  DEAD_LETTER
+}
+
+enum JobStatus {
+  QUEUED
+  ACTIVE
+  COMPLETED
+  FAILED
+  DEAD_LETTER
+}
+
+enum StaffRoleKey {
+  SUPER_ADMIN
+  BILLING_ADMIN
+  SUPPORT
+  SALES_ADMIN
+  SECURITY_OPS
+  AUDITOR
+}
+
+enum PrivacyRequestType {
+  EXPORT
+  DELETION
+}
+
+enum PrivacyRequestStatus {
+  REQUESTED
+  IN_REVIEW
+  HOLD_RETENTION
+  COMPLETED
+  REJECTED
+}
+
+// ============================================================================
+// 1. IDENTITY, AUTHENTICATION & USER PREFERENCES
+// ============================================================================
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique
+  normalizedEmail String     @unique @map("normalized_email")
+  name            String
+  emailVerified   Boolean    @default(false) @map("email_verified")
+  image           String?
+  status          UserStatus @default(ACTIVE)
+  mfaEnabled      Boolean    @default(false) @map("mfa_enabled")
+  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  accounts          Account[]
+  sessions          Session[]
+  preferences       UserPreference?
+  ownedWorkspaces   Workspace[]         @relation("WorkspaceOwner")
+  memberships       Membership[]
+  sentInvitations   Invitation[]        @relation("InvitedBy")
+  legalAcceptances  LegalAcceptance[]
+  notifications     Notification[]
+  notificationPrefs NotificationPreference[]
+  staffMembership   StaffMember?
+  aiSessions        AiSession[]
+  privacyRequests   PrivacyRequest[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+model UserPreference {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  locale    String   @default("en-US")
+  timezone  String   @default("UTC")
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+model LegalAcceptance {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  documentType    String   @map("document_type")
+  documentVersion String   @map("document_version")
+  acceptedAt      DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  ipHash          String?  @map("ip_hash")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, documentType])
+  @@map("legal_acceptances")
+}
+
+// ============================================================================
+// 2. MULTI-TENANT WORKSPACES & RBAC
+// ============================================================================
+
+model Workspace {
+  id                  String          @id @default(uuid()) @db.Uuid
+  name                String
+  slug                String          @unique
+  ownerUserId         String          @map("owner_user_id") @db.Uuid
+  status              WorkspaceStatus @default(ACTIVE)
+  locale              String          @default("en-US")
+  timezone            String          @default("UTC")
+  defaultCurrency     String          @default("USD") @map("default_currency") @db.Char(3)
+  onboardingCompleted Boolean         @default(false) @map("onboarding_completed")
+  onboardingStep      Int             @default(1) @map("onboarding_step")
+  archivedAt          DateTime?       @map("archived_at") @db.Timestamptz(6)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner                User                     @relation("WorkspaceOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  memberships          Membership[]
+  invitations          Invitation[]
+  businessProfiles     BusinessProfile[]
+  clients              ClientRecord[]
+  catalogItems         CatalogItem[]
+  taxCodes             TaxCode[]
+  invoiceSequences     InvoiceSequence[]
+  invoices             Invoice[]
+  payments             Payment[]
+  creditNotes          CreditNote[]
+  templates            Template[]
+  aiSessions           AiSession[]
+  aiGenerations        AiGeneration[]
+  subscriptions        Subscription[]
+  entitlementOverrides EntitlementOverride[]
+  usageBuckets         UsageBucket[]
+  usageEvents          UsageEvent[]
+  subscriptionEvents   SubscriptionEvent[]
+  notifications        Notification[]
+  notificationPrefs    NotificationPreference[]
+  auditLogs            AuditLog[]
+  outboxEvents         OutboxEvent[]
+  idempotencyKeys      IdempotencyKey[]
+  privacyRequests      PrivacyRequest[]
+
+  @@index([ownerUserId])
+  @@index([status])
+  @@map("workspaces")
+}
+
+model Membership {
+  id          String           @id @default(uuid()) @db.Uuid
+  workspaceId String           @map("workspace_id") @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  role        WorkspaceRole    @default(MEMBER)
+  status      MembershipStatus @default(ACTIVE)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace     Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileAccess MemberProfileAccess[]
+
+  @@unique([workspaceId, userId])
+  @@index([userId, workspaceId])
+  @@map("memberships")
+}
+
+model MemberProfileAccess {
+  id              String   @id @default(uuid()) @db.Uuid
+  workspaceId     String   @map("workspace_id") @db.Uuid
+  membershipId    String   @map("membership_id") @db.Uuid
+  profileId       String   @map("profile_id") @db.Uuid
+  permissionScope String   @default("READ_WRITE") @map("permission_scope")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  membership Membership      @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  profile    BusinessProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, profileId])
+  @@index([workspaceId, profileId])
+  @@map("member_profile_access")
+}
+
+model Invitation {
+  id          String           @id @default(uuid()) @db.Uuid
+  workspaceId String           @map("workspace_id") @db.Uuid
+  email       String
+  role        WorkspaceRole    @default(MEMBER)
+  tokenHash   String           @unique @map("token_hash")
+  status      InvitationStatus @default(PENDING)
+  invitedById String           @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime         @map("expires_at") @db.Timestamptz(6)
+  acceptedAt  DateTime?        @map("accepted_at") @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User      @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, status])
+  @@map("invitations")
+}
+
+// ============================================================================
+// 3. BUSINESS PROFILES, CLIENTS, CATALOG & TAXES
+// ============================================================================
+
+model BusinessProfile {
+  id                  String       @id @default(uuid()) @db.Uuid
+  workspaceId         String       @map("workspace_id") @db.Uuid
+  legalName           String       @map("legal_name")
+  displayName         String       @map("display_name")
+  registrationNumber  String?      @map("registration_number")
+  taxId               String?      @map("tax_id")
+  countryCode         String       @map("country_code") @db.Char(2)
+  region              String?
+  streetAddress       String?      @map("street_address")
+  city                String?
+  postalCode          String?      @map("postal_code")
+  contactEmail        String       @map("contact_email")
+  contactPhone        String?      @map("contact_phone")
+  website             String?
+  logoObjectKey       String?      @map("logo_object_key")
+  brandColor          String?      @map("brand_color")
+  defaultCurrency     String       @default("USD") @map("default_currency") @db.Char(3)
+  timezone            String       @default("UTC")
+  locale              String       @default("en-US")
+  defaultPaymentTerms Int          @default(30) @map("default_payment_terms")
+  defaultTaxMode      TaxMode      @default(EXCLUSIVE) @map("default_tax_mode")
+  defaultNotes        String?      @map("default_notes")
+  defaultFooter       String?      @map("default_footer")
+  paymentInstructions String?      @map("payment_instructions")
+  isDefault           Boolean      @default(false) @map("is_default")
+  status              RecordStatus @default(ACTIVE)
+  archivedAt          DateTime?    @map("archived_at") @db.Timestamptz(6)
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace        Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  memberAccess     MemberProfileAccess[]
+  catalogItems     CatalogItem[]
+  taxCodes         TaxCode[]
+  invoiceSequences InvoiceSequence[]
+  invoices         Invoice[]
+  payments         Payment[]
+  creditNotes      CreditNote[]
+
+  @@index([workspaceId, status])
+  @@map("business_profiles")
+}
+
+model ClientRecord {
+  id              String       @id @default(uuid()) @db.Uuid
+  workspaceId     String       @map("workspace_id") @db.Uuid
+  clientType      ClientType   @default(COMPANY) @map("client_type")
+  legalName       String       @map("legal_name")
+  displayName     String       @map("display_name")
+  normalizedName  String       @map("normalized_name")
+  email           String
+  normalizedEmail String       @map("normalized_email")
+  phone           String?
+  taxId           String?      @map("tax_id")
+  countryCode     String?      @map("country_code") @db.Char(2)
+  region          String?
+  streetAddress   String?      @map("street_address")
+  city            String?
+  postalCode      String?      @map("postal_code")
+  defaultCurrency String       @default("USD") @map("default_currency") @db.Char(3)
+  paymentTerms    Int?         @map("payment_terms")
+  internalNotes   String?      @map("internal_notes")
+  tags            String[]     @default([])
+  isSample        Boolean      @default(false) @map("is_sample")
+  status          RecordStatus @default(ACTIVE)
+  archivedAt      DateTime?    @map("archived_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contacts  ClientContact[]
+  invoices  Invoice[]
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, normalizedEmail])
+  @@index([workspaceId, normalizedName])
+  @@map("client_records")
+}
+
+model ClientContact {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  clientId    String   @map("client_id") @db.Uuid
+  name        String
+  email       String
+  phone       String?
+  role        String?
+  isPrimary   Boolean  @default(false) @map("is_primary")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  client ClientRecord @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, clientId])
+  @@map("client_contacts")
+}
+
+model TaxCode {
+  id           String       @id @default(uuid()) @db.Uuid
+  workspaceId  String       @map("workspace_id") @db.Uuid
+  profileId    String?      @map("profile_id") @db.Uuid
+  code         String
+  label        String
+  jurisdiction String?
+  mode         TaxMode      @default(EXCLUSIVE)
+  rateDecimal  Decimal      @map("rate_decimal") @db.Decimal(7, 4)
+  legalNote    String?      @map("legal_note")
+  status       RecordStatus @default(ACTIVE)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  profile      BusinessProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  rates        TaxRate[]
+  catalogItems CatalogItem[]
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, status])
+  @@map("tax_codes")
+}
+
+model TaxRate {
+  id            String    @id @default(uuid()) @db.Uuid
+  workspaceId   String    @map("workspace_id") @db.Uuid
+  taxCodeId     String    @map("tax_code_id") @db.Uuid
+  rateDecimal   Decimal   @map("rate_decimal") @db.Decimal(7, 4)
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  taxCode TaxCode @relation(fields: [taxCodeId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, taxCodeId])
+  @@map("tax_rates")
+}
+
+model CatalogItem {
+  id              String       @id @default(uuid()) @db.Uuid
+  workspaceId     String       @map("workspace_id") @db.Uuid
+  profileId       String?      @map("profile_id") @db.Uuid
+  sku             String?
+  name            String
+  normalizedName  String       @map("normalized_name")
+  description     String?
+  unit            String       @default("hour")
+  defaultQuantity Decimal      @default(1) @map("default_quantity") @db.Decimal(18, 6)
+  unitPrice       Decimal      @map("unit_price") @db.Decimal(18, 6)
+  currency        String       @default("USD") @db.Char(3)
+  taxCodeId       String?      @map("tax_code_id") @db.Uuid
+  category        String?
+  status          RecordStatus @default(ACTIVE)
+  archivedAt      DateTime?    @map("archived_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  profile   BusinessProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  taxCode   TaxCode?         @relation(fields: [taxCodeId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, normalizedName])
+  @@map("catalog_items")
+}
+
+// ============================================================================
+// 4. INVOICE LIFECYCLE, SNAPSHOTS, DOCUMENTS & DELIVERY
+// ============================================================================
+
+model InvoiceSequence {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  profileId   String   @map("profile_id") @db.Uuid
+  series      String   @default("INV")
+  nextNumber  Int      @default(1) @map("next_number")
+  padding     Int      @default(4)
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  profile   BusinessProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, profileId, series])
+  @@map("invoice_sequences")
+}
+
+model Template {
+  id          String       @id @default(uuid()) @db.Uuid
+  workspaceId String?      @map("workspace_id") @db.Uuid
+  slug        String
+  name        String
+  isSystem    Boolean      @default(false) @map("is_system")
+  status      RecordStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace?        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions  TemplateVersion[]
+
+  @@index([workspaceId, status])
+  @@map("templates")
+}
+
+model TemplateVersion {
+  id          String   @id @default(uuid()) @db.Uuid
+  templateId  String   @map("template_id") @db.Uuid
+  version     Int
+  configJson  Json     @map("config_json")
+  isPublished Boolean  @default(false) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  template Template  @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  invoices Invoice[]
+
+  @@unique([templateId, version])
+  @@map("template_versions")
+}
+
+model Invoice {
+  id                        String          @id @default(uuid()) @db.Uuid
+  workspaceId               String          @map("workspace_id") @db.Uuid
+  profileId                 String          @map("profile_id") @db.Uuid
+  clientId                  String?         @map("client_id") @db.Uuid
+  series                    String          @default("INV")
+  number                    String?
+  draftReference            String?         @map("draft_reference")
+  purchaseOrderRef          String?         @map("purchase_order_ref")
+  currency                  String          @default("USD") @db.Char(3)
+  locale                    String          @default("en-US")
+  taxMode                   TaxMode         @default(EXCLUSIVE) @map("tax_mode")
+  issueDate                 DateTime?       @map("issue_date") @db.Date
+  supplyDate                DateTime?       @map("supply_date") @db.Date
+  dueDate                   DateTime?       @map("due_date") @db.Date
+  documentState             DocumentState   @default(DRAFT) @map("document_state")
+  deliveryState             DeliveryState   @default(NOT_SENT) @map("delivery_state")
+  settlementState           SettlementState @default(UNPAID) @map("settlement_state")
+  templateVersionId         String?         @map("template_version_id") @db.Uuid
+  calculationPolicyVersion  String          @default("1.0.0") @map("calculation_policy_version")
+  documentDiscountType      DiscountType?   @map("document_discount_type")
+  documentDiscountValue     Decimal?        @map("document_discount_value") @db.Decimal(18, 6)
+  subtotalAmount            Decimal         @default(0) @map("subtotal_amount") @db.Decimal(18, 2)
+  discountAmount            Decimal         @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  taxAmount                 Decimal         @default(0) @map("tax_amount") @db.Decimal(18, 2)
+  totalAmount               Decimal         @default(0) @map("total_amount") @db.Decimal(18, 2)
+  amountPaid                Decimal         @default(0) @map("amount_paid") @db.Decimal(18, 2)
+  amountCredited            Decimal         @default(0) @map("amount_credited") @db.Decimal(18, 2)
+  amountDue                 Decimal         @default(0) @map("amount_due") @db.Decimal(18, 2)
+  publicNotes               String?         @map("public_notes")
+  internalNotes             String?         @map("internal_notes")
+  paymentInstructions       String?         @map("payment_instructions")
+  issuerSnapshot            Json?           @map("issuer_snapshot")
+  clientSnapshot            Json?           @map("client_snapshot")
+  isSample                  Boolean         @default(false) @map("is_sample")
+  version                   Int             @default(1)
+  issuedAt                  DateTime?       @map("issued_at") @db.Timestamptz(6)
+  voidedAt                  DateTime?       @map("voided_at") @db.Timestamptz(6)
+  voidReason                String?         @map("void_reason")
+  archivedAt                DateTime?       @map("archived_at") @db.Timestamptz(6)
+  createdAt                 DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace          Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  profile            BusinessProfile       @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  client             ClientRecord?         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  templateVersion    TemplateVersion?      @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  items              InvoiceItem[]
+  taxBreakdowns      InvoiceTaxBreakdown[]
+  versions           InvoiceVersion[]
+  events             InvoiceEvent[]
+  documentFiles      DocumentFile[]
+  shareTokens        ShareToken[]
+  deliveryAttempts   DeliveryAttempt[]
+  paymentAllocations PaymentAllocation[]
+  creditNotes        CreditNote[]
+  creditAllocations  CreditAllocation[]
+
+  @@index([workspaceId, profileId, issuedAt])
+  @@index([workspaceId, clientId])
+  @@index([workspaceId, dueDate])
+  @@index([workspaceId, documentState, settlementState])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id                        String        @id @default(uuid()) @db.Uuid
+  workspaceId               String        @map("workspace_id") @db.Uuid
+  invoiceId                 String        @map("invoice_id") @db.Uuid
+  sortOrder                 Int           @map("sort_order")
+  description               String
+  quantity                  Decimal       @db.Decimal(18, 6)
+  unit                      String        @default("unit")
+  unitPrice                 Decimal       @map("unit_price") @db.Decimal(18, 6)
+  discountType              DiscountType? @map("discount_type")
+  discountValue             Decimal?      @map("discount_value") @db.Decimal(18, 6)
+  lineDiscountAmount        Decimal       @default(0) @map("line_discount_amount") @db.Decimal(18, 2)
+  allocatedDocDiscount      Decimal       @default(0) @map("allocated_doc_discount") @db.Decimal(18, 2)
+  taxCodeSnapshot           String?       @map("tax_code_snapshot")
+  taxLabelSnapshot          String?       @map("tax_label_snapshot")
+  taxRateDecimal            Decimal       @default(0) @map("tax_rate_decimal") @db.Decimal(7, 4)
+  netAmount                 Decimal       @map("net_amount") @db.Decimal(18, 2)
+  taxAmount                 Decimal       @map("tax_amount") @db.Decimal(18, 2)
+  grossAmount               Decimal       @map("gross_amount") @db.Decimal(18, 2)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, invoiceId, sortOrder])
+  @@map("invoice_items")
+}
+
+model InvoiceTaxBreakdown {
+  id          String  @id @default(uuid()) @db.Uuid
+  workspaceId String  @map("workspace_id") @db.Uuid
+  invoiceId   String  @map("invoice_id") @db.Uuid
+  taxCode     String? @map("tax_code")
+  taxLabel    String  @map("tax_label")
+  rateDecimal Decimal @map("rate_decimal") @db.Decimal(7, 4)
+  taxableBase Decimal @map("taxable_base") @db.Decimal(18, 2)
+  taxAmount   Decimal @map("tax_amount") @db.Decimal(18, 2)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, invoiceId])
+  @@map("invoice_tax_breakdowns")
+}
+
+model InvoiceVersion {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  invoiceId    String   @map("invoice_id") @db.Uuid
+  version      Int
+  snapshotJson Json     @map("snapshot_json")
+  contentHash  String   @map("content_hash")
+  createdById  String?  @map("created_by_id") @db.Uuid
+  reason       String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceId, version])
+  @@index([workspaceId, invoiceId])
+  @@map("invoice_versions")
+}
+
+model InvoiceEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  eventType   String   @map("event_type")
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  metadata    Json     @default("{}")
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, invoiceId, occurredAt])
+  @@map("invoice_events")
+}
+
+model DocumentFile {
+  id              String   @id @default(uuid()) @db.Uuid
+  workspaceId     String   @map("workspace_id") @db.Uuid
+  invoiceId       String?  @map("invoice_id") @db.Uuid
+  creditNoteId    String?  @map("credit_note_id") @db.Uuid
+  objectKey       String   @unique @map("object_key")
+  sha256          String
+  mimeType        String   @default("application/pdf") @map("mime_type")
+  sizeBytes       Int      @map("size_bytes")
+  templateVersion Int?     @map("template_version")
+  status          String   @default("READY")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice    Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  creditNote CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, invoiceId])
+  @@map("document_files")
+}
+
+model ShareToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  invoiceId      String    @map("invoice_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  scope          String    @default("VIEW_AND_DOWNLOAD")
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  lastAccessedAt DateTime? @map("last_accessed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, invoiceId])
+  @@map("share_tokens")
+}
+
+model DeliveryAttempt {
+  id                String        @id @default(uuid()) @db.Uuid
+  workspaceId       String        @map("workspace_id") @db.Uuid
+  invoiceId         String        @map("invoice_id") @db.Uuid
+  channel           String        @default("EMAIL")
+  recipientEmail    String        @map("recipient_email")
+  subject           String?
+  providerMessageId String?       @map("provider_message_id")
+  status            DeliveryState @default(QUEUED)
+  dedupeKey         String        @unique @map("dedupe_key")
+  errorMessage      String?       @map("error_message")
+  sentAt            DateTime?     @map("sent_at") @db.Timestamptz(6)
+  deliveredAt       DateTime?     @map("delivered_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, invoiceId])
+  @@map("delivery_attempts")
+}
+
+// ============================================================================
+// 5. PAYMENTS & CREDIT NOTES
+// ============================================================================
+
+model Payment {
+  id                    String        @id @default(uuid()) @db.Uuid
+  workspaceId           String        @map("workspace_id") @db.Uuid
+  profileId             String        @map("profile_id") @db.Uuid
+  amount                Decimal       @db.Decimal(18, 2)
+  currency              String        @db.Char(3)
+  method                PaymentMethod @default(BANK_TRANSFER)
+  source                PaymentSource @default(MANUAL)
+  status                PaymentStatus @default(FINALIZED)
+  providerAccountId     String?       @map("provider_account_id")
+  providerTransactionId String?       @unique @map("provider_transaction_id")
+  reference             String?
+  internalNote          String?       @map("internal_note")
+  reversalOfId          String?       @map("reversal_of_id") @db.Uuid
+  reversalReason        String?       @map("reversal_reason")
+  occurredAt            DateTime      @map("occurred_at") @db.Timestamptz(6)
+  recordedByUserId      String?       @map("recorded_by_user_id") @db.Uuid
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  profile     BusinessProfile     @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  reversalOf  Payment?            @relation("PaymentReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversals   Payment[]           @relation("PaymentReversal")
+  allocations PaymentAllocation[]
+
+  @@index([workspaceId, profileId, occurredAt])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  paymentId   String   @map("payment_id") @db.Uuid
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  amount      Decimal  @db.Decimal(18, 2)
+  currency    String   @db.Char(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, invoiceId])
+  @@index([paymentId])
+  @@map("payment_allocations")
+}
+
+model CreditNote {
+  id                String          @id @default(uuid()) @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  profileId         String          @map("profile_id") @db.Uuid
+  originalInvoiceId String          @map("original_invoice_id") @db.Uuid
+  series            String          @default("CN")
+  number            String?
+  currency          String          @db.Char(3)
+  reason            String
+  state             CreditNoteState @default(DRAFT)
+  subtotalAmount    Decimal         @default(0) @map("subtotal_amount") @db.Decimal(18, 2)
+  taxAmount         Decimal         @default(0) @map("tax_amount") @db.Decimal(18, 2)
+  totalAmount       Decimal         @default(0) @map("total_amount") @db.Decimal(18, 2)
+  snapshotJson      Json?           @map("snapshot_json")
+  issuedAt          DateTime?       @map("issued_at") @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  profile         BusinessProfile    @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  originalInvoice Invoice            @relation(fields: [originalInvoiceId], references: [id], onDelete: Restrict)
+  items           CreditNoteItem[]
+  allocations     CreditAllocation[]
+  documentFiles   DocumentFile[]
+
+  @@index([workspaceId, originalInvoiceId])
+  @@map("credit_notes")
+}
+
+model CreditNoteItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  workspaceId  String  @map("workspace_id") @db.Uuid
+  creditNoteId String  @map("credit_note_id") @db.Uuid
+  description  String
+  quantity     Decimal @db.Decimal(18, 6)
+  unitPrice    Decimal @map("unit_price") @db.Decimal(18, 6)
+  taxRate      Decimal @default(0) @map("tax_rate") @db.Decimal(7, 4)
+  netAmount    Decimal @map("net_amount") @db.Decimal(18, 2)
+  taxAmount    Decimal @map("tax_amount") @db.Decimal(18, 2)
+  grossAmount  Decimal @map("gross_amount") @db.Decimal(18, 2)
+
+  creditNote CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, creditNoteId])
+  @@map("credit_note_items")
+}
+
+model CreditAllocation {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  creditNoteId String   @map("credit_note_id") @db.Uuid
+  invoiceId    String   @map("invoice_id") @db.Uuid
+  amount       Decimal  @db.Decimal(18, 2)
+  currency     String   @db.Char(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  creditNote CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+  invoice    Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, invoiceId])
+  @@map("credit_allocations")
+}
+
+// ============================================================================
+// 6. AI SESSIONS & USAGE TELEMETRY
+// ============================================================================
+
+model AiSession {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  draftId     String?  @map("draft_id") @db.Uuid
+  title       String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AiMessage[]
+
+  @@index([workspaceId, userId])
+  @@map("ai_sessions")
+}
+
+model AiMessage {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  sessionId   String   @map("session_id") @db.Uuid
+  role        String
+  content     String
+  proposal    Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session AiSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, sessionId])
+  @@map("ai_messages")
+}
+
+model AiGeneration {
+  id               String   @id @default(uuid()) @db.Uuid
+  workspaceId      String   @map("workspace_id") @db.Uuid
+  requestId        String   @unique @map("request_id")
+  promptVersion    String   @map("prompt_version")
+  provider         String
+  model            String
+  status           String
+  inputTokens      Int      @default(0) @map("input_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+  estimatedCostUsd Decimal  @default(0) @map("estimated_cost_usd") @db.Decimal(12, 6)
+  latencyMs        Int      @default(0) @map("latency_ms")
+  errorCode        String?  @map("error_code")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@map("ai_generations")
+}
+
+// ============================================================================
+// 7. SUBSCRIPTIONS, VERSIONED PLAN CATALOG & ENTITLEMENTS
+// ============================================================================
+
+model Plan {
+  id          String     @id @default(uuid()) @db.Uuid
+  slug        String     @unique
+  name        String
+  description String?
+  isPublic    Boolean    @default(true) @map("is_public")
+  sortOrder   Int        @default(0) @map("sort_order")
+  status      PlanStatus @default(PUBLISHED)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  versions PlanVersion[]
+
+  @@map("plans")
+}
+
+model PlanVersion {
+  id            String     @id @default(uuid()) @db.Uuid
+  planId        String     @map("plan_id") @db.Uuid
+  version       Int
+  status        PlanStatus @default(DRAFT)
+  effectiveFrom DateTime?  @map("effective_from") @db.Timestamptz(6)
+  metadata      Json       @default("{}")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  plan          Plan              @relation(fields: [planId], references: [id], onDelete: Restrict)
+  prices        PlanPrice[]
+  entitlements  PlanEntitlement[]
+  subscriptions Subscription[]
+
+  @@unique([planId, version])
+  @@index([status])
+  @@map("plan_versions")
+}
+
+model PlanPrice {
+  id              String          @id @default(uuid()) @db.Uuid
+  planVersionId   String          @map("plan_version_id") @db.Uuid
+  currency        String          @default("USD") @db.Char(3)
+  interval        BillingInterval @default(MONTH)
+  unitAmountCents Int?            @map("unit_amount_cents")
+  providerPriceId String?         @map("provider_price_id")
+  isActive        Boolean         @default(true) @map("is_active")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  planVersion PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([planVersionId, currency, interval])
+  @@map("plan_prices")
+}
+
+model PlanEntitlement {
+  id            String           @id @default(uuid()) @db.Uuid
+  planVersionId String           @map("plan_version_id") @db.Uuid
+  featureKey    String           @map("feature_key")
+  limitValue    Int?             @map("limit_value")
+  isUnlimited   Boolean          @default(false) @map("is_unlimited")
+  isEnabled     Boolean          @default(true) @map("is_enabled")
+  resetPolicy   UsageResetPolicy @default(NONE) @map("reset_policy")
+
+  planVersion PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([planVersionId, featureKey])
+  @@map("plan_entitlements")
+}
+
+model Subscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  workspaceId            String             @map("workspace_id") @db.Uuid
+  planVersionId          String             @map("plan_version_id") @db.Uuid
+  providerCustomerId     String?            @map("provider_customer_id")
+  providerSubscriptionId String?            @unique @map("provider_subscription_id")
+  status                 SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart     DateTime           @map("current_period_start") @db.Timestamptz(6)
+  currentPeriodEnd       DateTime           @map("current_period_end") @db.Timestamptz(6)
+  cancelAtPeriodEnd      Boolean            @default(false) @map("cancel_at_period_end")
+  canceledAt             DateTime?          @map("canceled_at") @db.Timestamptz(6)
+  graceEndsAt            DateTime?          @map("grace_ends_at") @db.Timestamptz(6)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  planVersion PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, status])
+  @@map("subscriptions")
+}
+
+model EntitlementOverride {
+  id           String    @id @default(uuid()) @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  featureKey   String    @map("feature_key")
+  limitValue   Int?      @map("limit_value")
+  isUnlimited  Boolean   @default(false) @map("is_unlimited")
+  reason       String
+  grantedById  String    @map("granted_by_id") @db.Uuid
+  expiresAt    DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, featureKey])
+  @@map("entitlement_overrides")
+}
+
+model UsageBucket {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  featureKey  String   @map("feature_key")
+  periodStart DateTime @map("period_start") @db.Timestamptz(6)
+  periodEnd   DateTime @map("period_end") @db.Timestamptz(6)
+  reserved    Int      @default(0)
+  consumed    Int      @default(0)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, featureKey, periodStart])
+  @@map("usage_buckets")
+}
+
+model UsageEvent {
+  id          String           @id @default(uuid()) @db.Uuid
+  workspaceId String           @map("workspace_id") @db.Uuid
+  featureKey  String           @map("feature_key")
+  requestId   String           @map("request_id")
+  quantity    Int              @default(1)
+  status      UsageEventStatus @default(RESERVED)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, featureKey, requestId])
+  @@map("usage_events")
+}
+
+model SubscriptionEvent {
+  id              String   @id @default(uuid()) @db.Uuid
+  workspaceId     String   @map("workspace_id") @db.Uuid
+  providerEventId String   @unique @map("provider_event_id")
+  eventType       String   @map("event_type")
+  stateAfter      String   @map("state_after")
+  occurredAt      DateTime @map("occurred_at") @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, occurredAt])
+  @@map("subscription_events")
+}
+
+// ============================================================================
+// 8. NOTIFICATIONS, AUDIT, STAFF RBAC, WEBHOOKS, OUTBOX & COMPLIANCE
+// ============================================================================
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  type        String
+  title       String
+  body        String
+  destination String?
+  dedupeKey   String?   @unique @map("dedupe_key")
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, workspaceId, readAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  inAppEnabled Boolean  @default(true) @map("in_app_enabled")
+  emailEnabled Boolean  @default(true) @map("email_enabled")
+  eventConfig  Json     @default("{}") @map("event_config")
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@map("notification_preferences")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  workspaceId   String?  @map("workspace_id") @db.Uuid
+  actorUserId   String?  @map("actor_user_id") @db.Uuid
+  actorType     String   @default("USER") @map("actor_type")
+  action        String
+  objectType    String   @map("object_type")
+  objectId      String?  @map("object_id")
+  beforeRedacted Json?   @map("before_redacted")
+  afterRedacted  Json?   @map("after_redacted")
+  reason        String?
+  correlationId String?  @map("correlation_id")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([objectType, objectId])
+  @@map("audit_logs")
+}
+
+model StaffRole {
+  id          String       @id @default(uuid()) @db.Uuid
+  key         StaffRoleKey @unique
+  name        String
+  description String?
+  permissions Json         @default("[]")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  members StaffMember[]
+
+  @@map("staff_roles")
+}
+
+model StaffMember {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @map("user_id") @db.Uuid
+  roleId      String   @map("role_id") @db.Uuid
+  isActive    Boolean  @default(true) @map("is_active")
+  mfaRequired Boolean  @default(true) @map("mfa_required")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role StaffRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@map("staff_members")
+}
+
+model WebhookEvent {
+  id              String    @id @default(uuid()) @db.Uuid
+  provider        String
+  accountScope    String    @default("PLATFORM") @map("account_scope")
+  externalEventId String    @map("external_event_id")
+  eventType       String    @map("event_type")
+  status          String    @default("RECEIVED")
+  attempts        Int       @default(0)
+  payloadRedacted Json?     @map("payload_redacted")
+  lastError       String?   @map("last_error")
+  receivedAt      DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt     DateTime? @map("processed_at") @db.Timestamptz(6)
+
+  @@unique([provider, accountScope, externalEventId])
+  @@index([status, receivedAt])
+  @@map("webhook_events")
+}
+
+model OutboxEvent {
+  id          String       @id @default(uuid()) @db.Uuid
+  workspaceId String?      @map("workspace_id") @db.Uuid
+  eventType   String       @map("event_type")
+  payload     Json
+  dedupeKey   String?      @unique @map("dedupe_key")
+  status      OutboxStatus @default(PENDING)
+  attempts    Int          @default(0)
+  lastError   String?      @map("last_error")
+  availableAt DateTime     @default(now()) @map("available_at") @db.Timestamptz(6)
+  publishedAt DateTime?    @map("published_at") @db.Timestamptz(6)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
+}
+
+model JobRecord {
+  id          String    @id @default(uuid()) @db.Uuid
+  queueName   String    @map("queue_name")
+  jobName     String    @map("job_name")
+  externalId  String?   @map("external_id")
+  workspaceId String?   @map("workspace_id") @db.Uuid
+  status      JobStatus @default(QUEUED)
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("job_records")
+}
+
+model IdempotencyKey {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  actorScope   String   @map("actor_scope")
+  operation    String
+  key          String
+  requestHash  String   @map("request_hash")
+  responseCode Int?     @map("response_code")
+  responseBody Json?    @map("response_body")
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, actorScope, operation, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+model FeatureFlag {
+  id                String   @id @default(uuid()) @db.Uuid
+  key               String   @unique
+  description       String?
+  isEnabled         Boolean  @default(false) @map("is_enabled")
+  rolloutPercentage Int      @default(0) @map("rollout_percentage")
+  config            Json     @default("{}")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("feature_flags")
+}
+
+model AppConfig {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  value     Json
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("app_configs")
+}
+
+model PrivacyRequest {
+  id            String               @id @default(uuid()) @db.Uuid
+  workspaceId   String?              @map("workspace_id") @db.Uuid
+  userId        String               @map("user_id") @db.Uuid
+  type          PrivacyRequestType
+  status        PrivacyRequestStatus @default(REQUESTED)
+  retentionHold Boolean              @default(false) @map("retention_hold")
+  notes         String?
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@map("privacy_requests")
+}

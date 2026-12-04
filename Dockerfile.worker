@@ -1,0 +1,27 @@
+FROM node:22-alpine AS base
+RUN corepack enable
+
+FROM base AS deps
+WORKDIR /app
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml* ./
+COPY apps/worker/package.json apps/worker/
+COPY packages/config/package.json packages/config/
+COPY packages/db/package.json packages/db/
+COPY packages/domain/package.json packages/domain/
+COPY packages/email/package.json packages/email/
+COPY packages/pdf/package.json packages/pdf/
+RUN pnpm install --frozen-lockfile
+
+FROM base AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN pnpm db:generate && pnpm --filter @prompttoinvoice/config build && pnpm --filter @prompttoinvoice/db build && pnpm --filter @prompttoinvoice/domain build && pnpm --filter @prompttoinvoice/worker build
+
+FROM base AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 worker
+COPY --from=builder /app ./
+USER worker
+CMD ["pnpm", "--filter", "@prompttoinvoice/worker", "start"]

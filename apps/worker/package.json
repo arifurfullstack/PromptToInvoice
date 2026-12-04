@@ -1,0 +1,21 @@
+{
+  "name": "@prompttoinvoice/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@prompttoinvoice/config": "workspace:*",
+    "@prompttoinvoice/db": "workspace:*",
+    "@prompttoinvoice/domain": "workspace:*",
+    "bullmq": "^5.49.1",
+    "dotenv": "^16.5.0",
+    "ioredis": "^5.6.1"
+  }
+}
